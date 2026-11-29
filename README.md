@@ -4,7 +4,7 @@ API Flask com dados do Censo Escolar 2025, persistidos em PostgreSQL (Docker).
 
 Projeto de extração e carga dos dados (cria e popula a tabela `instituicoes`): https://github.com/PHDev10/CensoEscolarData
 
-Vídeo de demonstração: _(link a ser adicionado)_'
+Vídeo de demonstração: https://youtu.be/_bdAjraYPDI?si=JrngThobBuYbAa68
 
 ## Arquitetura
 
