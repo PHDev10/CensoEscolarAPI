@@ -1,53 +1,43 @@
-from flask import Blueprint, jsonify, request
+from flask import request
+from flask_restful import Resource
 
-from controllers.respostas import resposta_lista
+from controllers.respostas import resposta_json, resposta_lista
 from serializers import dump
 from services.usuario_service import UsuarioService
-
-usuario_bp = Blueprint("usuario", __name__)
 
 service = UsuarioService()
 
 SERIALIZACAO = {"booleanos": ("ativo",), "renomear": {"ativo_usuario": "ativo"}}
 
 
-@usuario_bp.route("/usuarios", methods=["GET"])
-def get_usuarios():
-    registros, total = service.listar(
-        request.args.get("page"), request.args.get("limit")
-    )
-    return resposta_lista(registros, SERIALIZACAO, total=total)
+class UsuariosResource(Resource):
+    def get(self):
+        registros, total = service.listar(
+            request.args.get("page"), request.args.get("limit")
+        )
+        return resposta_lista(registros, SERIALIZACAO, total=total)
+
+    def post(self):
+        criado = service.criar(request.get_json(silent=True))
+        return resposta_json(dump(criado, **SERIALIZACAO), 201)
 
 
-@usuario_bp.route("/usuarios/<int:id_usuario>", methods=["GET"])
-def get_usuario_por_id(id_usuario):
-    usuario = service.obter(id_usuario)
-    return jsonify(dump(usuario, **SERIALIZACAO)), 200
+class UsuarioResource(Resource):
+    def get(self, id_usuario):
+        usuario = service.obter(id_usuario)
+        return resposta_json(dump(usuario, **SERIALIZACAO))
 
+    def put(self, id_usuario):
+        atualizado = service.atualizar(id_usuario, request.get_json(silent=True))
+        return resposta_json(dump(atualizado, **SERIALIZACAO))
 
-@usuario_bp.route("/usuarios", methods=["POST"])
-def criar_usuario():
-    criado = service.criar(request.get_json(silent=True))
-    return jsonify(dump(criado, **SERIALIZACAO)), 201
-
-
-@usuario_bp.route("/usuarios/<int:id_usuario>", methods=["PUT"])
-def atualizar_usuario(id_usuario):
-    atualizado = service.atualizar(id_usuario, request.get_json(silent=True))
-    return jsonify(dump(atualizado, **SERIALIZACAO)), 200
-
-
-@usuario_bp.route("/usuarios/<int:id_usuario>", methods=["DELETE"])
-def remover_usuario(id_usuario):
-    tipo = request.args.get("tipo", "logico")
-    removido, mensagem = service.remover(id_usuario, tipo)
-    return (
-        jsonify(
+    def delete(self, id_usuario):
+        tipo = request.args.get("tipo", "logico")
+        removido, mensagem = service.remover(id_usuario, tipo)
+        return resposta_json(
             {
                 "mensagem": mensagem,
                 "tipo": tipo,
                 "usuario": dump(removido, **SERIALIZACAO),
             }
-        ),
-        200,
-    )
+        )
