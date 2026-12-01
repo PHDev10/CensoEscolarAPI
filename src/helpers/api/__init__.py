@@ -1,5 +1,11 @@
 from flask_restful import Api
 
+from controllers.curso_controller import (
+    CursoInstituicoesResource,
+    CursoResource,
+    CursosResource,
+    InstituicaoCursosResource,
+)
 from controllers.instituicao_ensino_controller import (
     InstituicaoResource,
     InstituicoesResource,
@@ -34,3 +40,16 @@ api.add_resource(
 
 api.add_resource(UsuariosResource, "/usuarios")
 api.add_resource(UsuarioResource, "/usuarios/<int:id_usuario>")
+
+api.add_resource(
+    InstituicaoCursosResource,
+    "/instituicoesensino/<int:co_entidade>/cursos",
+    "/instituicaoensino/<int:co_entidade>/cursos",
+)
+api.add_resource(CursosResource, "/cursos")
+api.add_resource(CursoResource, "/cursos/<int:id_curso>")
+api.add_resource(
+    CursoInstituicoesResource,
+    "/cursos/<int:id_curso>/instituicoesensino",
+    "/cursos/<int:id_curso>/instituicaoensino",
+)
