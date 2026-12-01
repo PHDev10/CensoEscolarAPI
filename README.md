@@ -1,6 +1,6 @@
 # CensoEscolarApi
 
-API Flask com dados do Censo Escolar 2025, persistidos em PostgreSQL (Docker).
+API Flask (com **Flask-RESTful**) com dados do Censo Escolar 2025, persistidos em PostgreSQL (Docker).
 
 Projeto de extração e carga dos dados (cria e popula a tabela `instituicoes`): https://github.com/PHDev10/CensoEscolarData
 
@@ -12,14 +12,31 @@ O fluxo de uma requisição é **Controller → Service → Repository**:
 
 | Camada | Pasta | Responsabilidade |
 |---|---|---|
-| Controller | `src/controllers/` | HTTP: lê request, chama o service, devolve JSON e status |
+| Controller | `src/controllers/` | Classes `Resource` do Flask-RESTful: leem a request, chamam o service e devolvem JSON e status |
 | Service | `src/services/` | Regras de negócio e validações; sinaliza erros com exceções de domínio |
 | Repository | `src/repositories/` | Acesso ao banco (SQL parametrizado, `psycopg2`) |
-| Helpers | `src/helpers/` | Configuração (`.env`), conexão/schema do banco, logger, leitura de JSON, tratamento de erros |
+| Helpers | `src/helpers/` | Configuração (`.env`), conexão/schema do banco, logger, leitura de JSON, tratamento de erros e registro das rotas (`helpers/api`) |
+
+### Flask-RESTful
+
+Todas as rotas são registradas em `src/helpers/api/__init__.py` com `api.add_resource(Recurso, "/rota")`. O prefixo comum das rotas fica na constante `PREFIXO_API` (hoje vazio; poderia ser `/v1`).
+
+O Flask-RESTful normalmente intercepta as exceções dos Resources e ignora os `@app.errorhandler`. A classe `ApiComErros` sobrescreve `error_router` para devolver o tratamento ao Flask, mantendo o mapeamento único de erros em `helpers/erros`: `400` (validação), `404` (não encontrado e rota inexistente), `405`, `409` (conflito), `500` (erro interno) e `503` (banco indisponível).
 
 ## Banco de dados (PostgreSQL no Docker)
 
-A API **não recarrega o censo**: ela lê e escreve na tabela `instituicoes`, criada e populada (~120 mil escolas) pelo projeto [CensoEscolarData](https://github.com/PHDev10/CensoEscolarData). A tabela `usuarios` é criada pela própria API.
+A API **não recarrega o censo**: ela lê e escreve na tabela `instituicoes`, criada e populada (~120 mil escolas) pelo projeto [CensoEscolarData](https://github.com/PHDev10/CensoEscolarData). A tabela `usuarios` é criada pela própria API, assim como as tabelas de cursos abaixo (a API cria só a estrutura; os dados de cursos vêm da carga feita no CensoEscolarData).
+
+### Cursos e relacionamento N:N
+
+Uma instituição oferece vários cursos e um curso é oferecido por várias instituições: relação **muitos para muitos**, feita pela tabela associativa `instituicao_curso`.
+
+| Tabela | Colunas principais |
+|---|---|
+| `cursos` | `id` (PK), `co_curso` (único), `no_curso`, `ativo` |
+| `instituicao_curso` | `instituicao_id` → `instituicoes.id`, `curso_id` → `cursos.id`; PK composta `(instituicao_id, curso_id)`; `ON DELETE CASCADE` nas duas chaves |
+
+As chaves estrangeiras usam `instituicoes.id` porque `instituicoes.co_entidade` não é único. Apagar fisicamente uma instituição ou um curso remove os vínculos dele.
 
 Suba o container (troque `SUA_SENHA` por uma senha de sua escolha; a porta do host é 5435):
 
@@ -109,6 +126,10 @@ A API sobe em `http://127.0.0.1:5000` (ou na porta definida em `FLASK_PORT`), co
 | POST | `/instituicoesensino` | Cria |
 | PUT | `/instituicoesensino/<co_entidade>` | Atualiza |
 | DELETE | `/instituicoesensino/<co_entidade>?tipo=logico\|fisico` | Remove (padrão: lógico) |
+| GET | `/instituicoesensino/<co_entidade>/cursos` (ou `/instituicaoensino/...`) | Cursos ativos da instituição (`404` se a instituição não existir ou estiver inativa; lista vazia se não tiver cursos) |
+| GET | `/cursos` | Lista paginada de cursos ativos |
+| GET | `/cursos/<id>` | Busca curso pelo `id` (`404` se não existir) |
+| GET | `/cursos/<id>/instituicoesensino` (ou `/instituicaoensino`) | Instituições ativas que oferecem o curso |
 | GET | `/usuarios` | Lista paginada (aceita `page` e `limit`) |
 | GET | `/usuarios/<id>` | Busca por id |
 | POST | `/usuarios` | Cria |
@@ -141,9 +162,9 @@ Com a API rodando, em outro terminal:
 python teste.py
 ```
 
-O `teste.py` faz POST, PUT e DELETE, **alterando o banco** (deixa registros com `ativo = 0`). Faça um backup antes de rodar:
+O `teste.py` faz POST, PUT e DELETE, **alterando o banco** (deixa registros com `ativo = 0`). Para as rotas de cursos ele insere cursos, instituições e vínculos de teste (códigos fictícios altos) e os remove fisicamente ao final. Faça um backup antes de rodar, **fora da pasta do projeto** (arquivos `*.dump` já são ignorados pelo git):
 
 ```bash
 docker exec postgres20262 pg_dump -U <usuario> -d <banco> -Fc -f /tmp/backup_pre_teste.dump
-docker cp postgres20262:/tmp/backup_pre_teste.dump ./backup_pre_teste.dump
+docker cp postgres20262:/tmp/backup_pre_teste.dump <pasta-fora-do-projeto>
 ```
