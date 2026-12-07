@@ -4,11 +4,13 @@ from controllers.curso_controller import (
     CursoInstituicoesResource,
     CursoResource,
     CursosResource,
-    InstituicaoCursosResource,
 )
 from controllers.instituicao_ensino_controller import (
     InstituicaoResource,
     InstituicoesResource,
+)
+from controllers.instituicao_ensino_cursos_controller import (
+    InstituicaoEnsinoCursosController,
 )
 from controllers.usuario_controller import UsuarioResource, UsuariosResource
 
@@ -42,7 +44,8 @@ api.add_resource(UsuariosResource, "/usuarios")
 api.add_resource(UsuarioResource, "/usuarios/<int:id_usuario>")
 
 api.add_resource(
-    InstituicaoCursosResource,
+    InstituicaoEnsinoCursosController,
+    "/instituicoes/<int:co_entidade>/cursos",  # rota principal; as demais são aliases
     "/instituicoesensino/<int:co_entidade>/cursos",
     "/instituicaoensino/<int:co_entidade>/cursos",
 )

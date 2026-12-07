@@ -17,6 +17,16 @@ O fluxo de uma requisição é **Controller → Service → Repository**:
 | Repository | `src/repositories/` | Acesso ao banco (SQL parametrizado, `psycopg2`) |
 | Helpers | `src/helpers/` | Configuração (`.env`), conexão/schema do banco, logger, leitura de JSON, tratamento de erros e registro das rotas (`helpers/api`) |
 
+### Cursos de uma instituição
+
+O endpoint `GET /instituicoes/{id_instituicao}/cursos` segue esta organização (`{id_instituicao}` é o **`co_entidade`**, como nas demais rotas de instituição):
+
+| Camada | Classe | Arquivo |
+|---|---|---|
+| Controller | `InstituicaoEnsinoCursosController` | `src/controllers/instituicao_ensino_cursos_controller.py` |
+| Service | `InstituicaoEnsinoCursosService` | `src/services/instituicao_ensino_cursos_service.py` |
+| Repository | `InstituicaoEnsinoRepository` | `src/repositories/instituicao_ensino_repository.py` |
+
 ### Flask-RESTful
 
 Todas as rotas são registradas em `src/helpers/api/__init__.py` com `api.add_resource(Recurso, "/rota")`. O prefixo comum das rotas fica na constante `PREFIXO_API` (hoje vazio; poderia ser `/v1`).
@@ -126,7 +136,8 @@ A API sobe em `http://127.0.0.1:5000` (ou na porta definida em `FLASK_PORT`), co
 | POST | `/instituicoesensino` | Cria |
 | PUT | `/instituicoesensino/<co_entidade>` | Atualiza |
 | DELETE | `/instituicoesensino/<co_entidade>?tipo=logico\|fisico` | Remove (padrão: lógico) |
-| GET | `/instituicoesensino/<co_entidade>/cursos` (ou `/instituicaoensino/...`) | Cursos ativos da instituição (`404` se a instituição não existir ou estiver inativa; lista vazia se não tiver cursos) |
+| GET | `/instituicoes/<co_entidade>/cursos` | **Rota principal:** cursos ativos da instituição, paginados (`404` se a instituição não existir ou estiver inativa; lista vazia se não tiver cursos) |
+| GET | `/instituicoesensino/<co_entidade>/cursos` e `/instituicaoensino/<co_entidade>/cursos` | Aliases da rota principal (mesma resposta) |
 | GET | `/cursos` | Lista paginada de cursos ativos |
 | GET | `/cursos/<id>` | Busca curso pelo `id` (`404` se não existir) |
 | GET | `/cursos/<id>/instituicoesensino` (ou `/instituicaoensino`) | Instituições ativas que oferecem o curso |

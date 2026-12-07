@@ -396,6 +396,21 @@ def _preparar_dados_de_teste():
     return c1, c2, c3
 
 
+def comparar_rota_principal(sufixo, status_esperado=200, descricao=""):
+    """/instituicoes/<sufixo> deve responder igual a /instituicoesensino/<sufixo>."""
+    esperado = requisitar(
+        "GET", f"/instituicoesensino/{sufixo}", status_esperado=status_esperado,
+        descricao=f"alias: {descricao}",
+    )
+    total_esperado = HEADERS.get("X-Total-Count")
+    obtido = requisitar(
+        "GET", f"/instituicoes/{sufixo}", status_esperado=status_esperado,
+        descricao=f"rota principal: {descricao}",
+    )
+    assert obtido == esperado, f"Status/corpo divergem em /instituicoes/{sufixo}"
+    assert HEADERS.get("X-Total-Count") == total_esperado, f"X-Total-Count diverge em {sufixo}"
+
+
 try:
     _limpar_dados_de_teste()  # resíduo de execução interrompida
     c1, c2, c3 = _preparar_dados_de_teste()
@@ -424,6 +439,13 @@ try:
     requisitar("GET", "/instituicoesensino/999999999/cursos", status_esperado=404, descricao="cursos de instituição inexistente retorna 404")
     requisitar("GET", f"/instituicoesensino/{COD_INST_A}/cursos?limit=abc", status_esperado=400, descricao="limit inválido nos cursos retorna 400")
 
+    comparar_rota_principal(f"{COD_INST_A}/cursos", descricao="instituição com cursos")
+    comparar_rota_principal(f"{COD_INST_A}/cursos?page=2&limit=1", descricao="paginação")
+    comparar_rota_principal(f"{COD_INST_VAZIA}/cursos", descricao="instituição sem cursos")
+    comparar_rota_principal(f"{COD_INST_A}/cursos?limit=abc", 400, "limit inválido")
+    comparar_rota_principal(f"{COD_INST_A}/cursos?page=0", 400, "page inválido")
+    comparar_rota_principal("999999999/cursos", 404, "instituição inexistente")
+
     _, lista_cursos = requisitar("GET", "/cursos?limit=5", descricao="lista de cursos paginada")
     assert isinstance(lista_cursos, list) and len(lista_cursos) <= 5, "Lista de cursos inválida"
     assert int(HEADERS.get("X-Total-Count", -1)) >= 2, "X-Total-Count de /cursos deveria ser >= 2"
@@ -448,6 +470,7 @@ try:
     _, insts_c1 = requisitar("GET", f"/cursos/{c1}/instituicoesensino", descricao="curso C1 não lista instituição inativa")
     assert [i["co_entidade"] for i in insts_c1] == [COD_INST_A], "Instituição inativa não deveria aparecer"
     requisitar("GET", f"/instituicoesensino/{COD_INST_B}/cursos", status_esperado=404, descricao="cursos de instituição inativa retorna 404")
+    comparar_rota_principal(f"{COD_INST_B}/cursos", 404, "instituição inativa")
 
     # Delete físico da instituição A remove os vínculos (ON DELETE CASCADE)
     assert _contar_vinculos_de_teste() > 0, "Pré-condição: deveria haver vínculos de teste"
