@@ -28,12 +28,6 @@ class CursoResource(Resource):
         return resposta_json(dump(service.obter(id_curso), **SERIALIZACAO))
 
 
-class InstituicaoCursosResource(Resource):
-    def get(self, co_entidade):
-        registros, total = service.listar_por_instituicao(co_entidade, *_paginacao())
-        return resposta_lista(registros, SERIALIZACAO, total=total)
-
-
 class CursoInstituicoesResource(Resource):
     def get(self, id_curso):
         registros, total = service.listar_instituicoes_do_curso(
