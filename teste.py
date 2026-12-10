@@ -5,7 +5,31 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "src"))
-from helpers.database import obter_conexao  # noqa: E402  (setup/limpeza dos testes de cursos)
+from sqlalchemy import create_engine, delete, func, select  # noqa: E402
+from sqlalchemy.orm import Session  # noqa: E402
+
+from helpers.database import montar_url  # noqa: E402
+from models import (  # noqa: E402
+    CAMPOS_INDICADORES,
+    CursoTecnico,
+    InstituicaoCurso,
+    InstituicaoEnsino,
+    Municipio,
+    Uf,
+)
+
+# acesso direto ao banco, só para consultar referências, preparar e limpar dados de teste
+ENGINE = create_engine(montar_url())
+
+with Session(ENGINE) as sessao:
+    MUNICIPIO = sessao.scalar(
+        select(Municipio).order_by((Municipio.co_uf != 25), Municipio.co_municipio).limit(1)
+    )
+    OUTRA_UF = sessao.scalar(
+        select(Uf.co_uf).where(Uf.co_uf != MUNICIPIO.co_uf).order_by(Uf.co_uf).limit(1)
+    )
+MUNICIPIO_INEXISTENTE = 9999999
+LOCAL = {"co_municipio": MUNICIPIO.co_municipio, "co_uf": MUNICIPIO.co_uf}
 
 BASE_URL = "http://127.0.0.1:5000"
 
@@ -90,7 +114,7 @@ requisitar(
     descricao="busca por ID inexistente retorna 404",
 )
 
-novo_cod = 25999999
+novo_cod = 25999997
 requisitar(
     "POST",
     "/instituicaoensino",
@@ -98,6 +122,7 @@ requisitar(
         "co_entidade": novo_cod,
         "no_entidade": "ESCOLA DE TESTES LTDA",
         "sg_uf": "PB",
+        **LOCAL,
     },
     status_esperado=201,
     descricao="cria nova instituição",
@@ -105,14 +130,14 @@ requisitar(
 requisitar(
     "POST",
     "/instituicaoensino",
-    corpo={"co_entidade": novo_cod, "no_entidade": "DUPLICADA LTDA"},
+    corpo={"co_entidade": novo_cod, "no_entidade": "DUPLICADA LTDA", **LOCAL},
     status_esperado=409,
     descricao="criação com código duplicado retorna 409",
 )
 requisitar(
     "POST",
     "/instituicaoensino",
-    corpo={"no_entidade": "SEM CODIGO"},
+    corpo={"no_entidade": "SEM CODIGO", **LOCAL},
     status_esperado=400,
     descricao="criação sem 'co_entidade' retorna 400",
 )
@@ -183,6 +208,7 @@ requisitar(
         "co_entidade": novo_cod_fisico,
         "no_entidade": "ESCOLA DO DELETE FISICO",
         "sg_uf": "PB",
+        **LOCAL,
     },
     status_esperado=201,
     descricao="cria instituição para testar delete lógico/físico",
@@ -217,6 +243,57 @@ requisitar(
     status_esperado=400,
     descricao="delete com 'tipo' inválido retorna 400",
 )
+
+print("\n--- Instituições: município, UF e indicadores ---")
+
+cod_ind = 25999996
+base = {"co_entidade": cod_ind, "no_entidade": "ESCOLA DE INDICADORES", "sg_uf": "PB"}
+for corpo, descricao in (
+    (base, "POST sem co_municipio"),
+    ({**base, "co_municipio": MUNICIPIO_INEXISTENTE}, "co_municipio inexistente"),
+    ({**base, "co_municipio": str(MUNICIPIO.co_municipio)}, "co_municipio como texto"),
+    ({**base, **LOCAL, "co_uf": OUTRA_UF}, "co_uf incoerente com o município"),
+    ({**base, **LOCAL, "co_uf": 99}, "co_uf inexistente"),
+    ({**base, **LOCAL, "is_internet": 2}, "is_* igual a 2"),
+    ({**base, **LOCAL, "is_esgoto": "sim"}, "is_* como texto"),
+):
+    requisitar("POST", "/instituicoesensino", corpo, 400, f"{descricao} retorna 400")
+
+_, criada = requisitar(
+    "POST",
+    "/instituicoesensino",
+    {
+        **base,
+        "co_municipio": MUNICIPIO.co_municipio,
+        "is_internet": True,
+        "is_biblioteca": 1,
+        "is_esgoto": False,
+    },
+    201,
+    "is_* válidos e co_uf omitido",
+)
+assert criada["co_uf"] == MUNICIPIO.co_uf, "co_uf não foi preenchido pelo município"
+assert criada["no_municipio"] == MUNICIPIO.no_municipio and criada["no_uf"], "Nomes não preenchidos"
+for campo in CAMPOS_INDICADORES:
+    esperado = campo in ("is_internet", "is_biblioteca")
+    assert criada[campo] is esperado, f"{campo} deveria ser o booleano {esperado}"
+_, lida = requisitar("GET", f"/instituicoesensino/{cod_ind}", descricao="lê os indicadores gravados")
+assert lida == criada, "GET diverge da resposta do POST"
+
+_, alterada = requisitar(
+    "PUT",
+    f"/instituicoesensino/{cod_ind}",
+    {"is_agua_potavel": 1, "is_internet": 0},
+    descricao="PUT altera indicadores",
+)
+assert alterada["is_agua_potavel"] is True and alterada["is_internet"] is False, "PUT de is_* falhou"
+for corpo, descricao in (
+    ({"is_quadra_esportes": "1"}, "PUT com is_* inválido"),
+    ({"co_municipio": MUNICIPIO_INEXISTENTE}, "PUT com co_municipio inexistente"),
+    ({"co_uf": OUTRA_UF}, "PUT com co_uf incoerente com o município"),
+):
+    requisitar("PUT", f"/instituicoesensino/{cod_ind}", corpo, 400, f"{descricao} retorna 400")
+requisitar("DELETE", f"/instituicoesensino/{cod_ind}?tipo=fisico", descricao="remove a instituição dos indicadores")
 
 print("\n--- Usuários ---")
 
@@ -307,6 +384,11 @@ requisitar(
     status_esperado=404,
     descricao="remoção repetida retorna 404",
 )
+requisitar(
+    "DELETE",
+    f"/usuarios/{id_criado}?tipo=fisico",
+    descricao="delete físico remove o usuário criado pelo teste",
+)
 
 print("\n--- Flask-RESTful: rotas, aliases e erros ---")
 
@@ -326,34 +408,28 @@ print("\n--- Cursos (N:N) ---")
 # Dados de teste inseridos direto no banco e removidos fisicamente no finally.
 COD_INST_A, COD_INST_B, COD_INST_VAZIA = 25999991, 25999992, 25999993
 COD_CURSOS = (990000001, 990000002, 990000003)
+# todas as instituições que este script cria (25999999 não é dele)
+CODIGOS_DE_TESTE = (COD_INST_A, COD_INST_B, COD_INST_VAZIA, 25999996, 25999997, 25999998)
 
 
 def _limpar_dados_de_teste():
-    conexao = obter_conexao()
-    try:
-        with conexao, conexao.cursor() as cursor:
-            # ON DELETE CASCADE remove os vínculos junto
-            cursor.execute("DELETE FROM cursos WHERE co_curso = ANY(%s)", (list(COD_CURSOS),))
-            cursor.execute(
-                "DELETE FROM instituicoes WHERE co_entidade = ANY(%s)",
-                ([COD_INST_A, COD_INST_B, COD_INST_VAZIA],),
-            )
-    finally:
-        conexao.close()
+    with Session(ENGINE) as sessao, sessao.begin():
+        # ON DELETE CASCADE remove os vínculos junto
+        sessao.execute(delete(CursoTecnico).where(CursoTecnico.co_curso.in_(COD_CURSOS)))
+        sessao.execute(
+            delete(InstituicaoEnsino).where(InstituicaoEnsino.co_entidade.in_(CODIGOS_DE_TESTE))
+        )
 
 
 def _contar_vinculos_de_teste():
-    conexao = obter_conexao()
-    try:
-        with conexao.cursor() as cursor:
-            cursor.execute(
-                "SELECT COUNT(*) AS n FROM instituicao_curso ic "
-                "JOIN cursos c ON c.id = ic.curso_id WHERE c.co_curso = ANY(%s)",
-                (list(COD_CURSOS),),
-            )
-            return cursor.fetchone()["n"]
-    finally:
-        conexao.close()
+    consulta = (
+        select(func.count())
+        .select_from(InstituicaoCurso)
+        .join(CursoTecnico, CursoTecnico.id == InstituicaoCurso.curso_id)
+        .where(CursoTecnico.co_curso.in_(COD_CURSOS))
+    )
+    with Session(ENGINE) as sessao:
+        return sessao.scalar(consulta)
 
 
 def _preparar_dados_de_teste():
@@ -362,37 +438,33 @@ def _preparar_dados_de_teste():
         requisitar(
             "POST",
             "/instituicoesensino",
-            corpo={"co_entidade": codigo, "no_entidade": f"INSTITUICAO TESTE {codigo}", "sg_uf": "PB"},
+            corpo={"co_entidade": codigo, "no_entidade": f"INSTITUICAO TESTE {codigo}", "sg_uf": "PB", **LOCAL},
             status_esperado=201,
             descricao=f"cria instituição de teste {codigo}",
         )
-    conexao = obter_conexao()
-    try:
-        with conexao, conexao.cursor() as cursor:
-            ids_inst = {}
-            for codigo in (COD_INST_A, COD_INST_B):
-                cursor.execute("SELECT id FROM instituicoes WHERE co_entidade = %s", (codigo,))
-                ids_inst[codigo] = cursor.fetchone()["id"]
-            ids_curso = []
-            for i, co_curso in enumerate(COD_CURSOS):
-                cursor.execute(
-                    "INSERT INTO cursos (co_curso, no_curso, ativo) VALUES (%s, %s, %s) RETURNING id",
-                    (co_curso, f"CURSO TESTE {co_curso}", 0 if i == 2 else 1),
-                )
-                ids_curso.append(cursor.fetchone()["id"])
-            c1, c2, c3 = ids_curso
-            vinculos = [
+    with Session(ENGINE) as sessao, sessao.begin():
+        ids_inst = {
+            codigo: sessao.scalar(
+                select(InstituicaoEnsino.id).where(InstituicaoEnsino.co_entidade == codigo)
+            )
+            for codigo in (COD_INST_A, COD_INST_B)
+        }
+        cursos = [
+            CursoTecnico(co_curso=co_curso, no_curso=f"CURSO TESTE {co_curso}", ativo=0 if i == 2 else 1)
+            for i, co_curso in enumerate(COD_CURSOS)
+        ]
+        sessao.add_all(cursos)
+        sessao.flush()
+        c1, c2, c3 = (curso.id for curso in cursos)
+        sessao.add_all(
+            InstituicaoCurso(instituicao_id=instituicao_id, curso_id=curso_id)
+            for instituicao_id, curso_id in (
                 (ids_inst[COD_INST_A], c1),
                 (ids_inst[COD_INST_A], c2),
                 (ids_inst[COD_INST_A], c3),  # curso inativo: não deve aparecer
                 (ids_inst[COD_INST_B], c1),
-            ]
-            cursor.executemany(
-                "INSERT INTO instituicao_curso (instituicao_id, curso_id) VALUES (%s, %s)",
-                vinculos,
             )
-    finally:
-        conexao.close()
+        )
     return c1, c2, c3
 
 
@@ -453,6 +525,7 @@ try:
 
     _, curso = requisitar("GET", f"/cursos/{c1}", descricao="busca curso por id")
     assert curso["co_curso"] == COD_CURSOS[0] and curso["ativo"] is True, "Curso retornado incorreto"
+    assert "co_area" in curso and "no_area" in curso, "Área do curso ausente no JSON"
     requisitar("GET", f"/cursos/{c3}", status_esperado=404, descricao="curso inativo retorna 404")
     requisitar("GET", "/cursos/0", status_esperado=404, descricao="curso inexistente retorna 404")
     requisitar("GET", "/cursos/abc", status_esperado=404, descricao="id de curso não numérico retorna 404 (rota)")

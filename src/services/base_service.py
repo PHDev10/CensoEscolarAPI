@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 
-import psycopg2
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
 from helpers.environment import LIMIT_MAXIMO_PAGINA
 from helpers.logger import logger
@@ -59,12 +59,12 @@ class BaseService:
     @staticmethod
     @contextmanager
     def _erro_interno(mensagem):
-        """Converte falhas do PostgreSQL em erros de serviço, registrando o log."""
+        """Converte falhas do banco em erros de serviço, registrando o log."""
         try:
             yield
-        except psycopg2.OperationalError:
+        except OperationalError:
             logger.exception(mensagem)
             raise ServicoIndisponivelError("Banco de dados indisponível")
-        except psycopg2.Error:
+        except SQLAlchemyError:
             logger.exception(mensagem)
             raise ErroInternoError(mensagem)

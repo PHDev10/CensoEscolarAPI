@@ -1,27 +1,39 @@
+from sqlalchemy import func, select
+
+from models import CursoTecnico, InstituicaoCurso, InstituicaoEnsino
 from repositories.base_repository import BaseRepository
 
 
 class CursoRepository(BaseRepository):
-    tabela = "cursos"
+    modelo = CursoTecnico
     pk = "id"
     ordem_padrao = "id"
 
     def listar_instituicoes_do_curso(self, curso_id, page, limit):
-        """Instituições ativas que oferecem o curso (cursos.id)."""
-        return self._executar(
-            "SELECT i.* FROM instituicoes i "
-            "JOIN instituicao_curso ic ON ic.instituicao_id = i.id "
-            "WHERE ic.curso_id = %s AND i.ativo = 1 "
-            "ORDER BY i.co_entidade, i.id LIMIT %s OFFSET %s",
-            (curso_id, limit, (page - 1) * limit),
+        """Instituições ativas que oferecem o curso (CursoTecnico.id)."""
+        consulta = (
+            select(InstituicaoEnsino)
+            .join(
+                InstituicaoCurso,
+                InstituicaoCurso.instituicao_id == InstituicaoEnsino.id,
+            )
+            .where(InstituicaoCurso.curso_id == curso_id, InstituicaoEnsino.ativo == 1)
+            .order_by(InstituicaoEnsino.co_entidade, InstituicaoEnsino.id)
+            .limit(limit)
+            .offset((page - 1) * limit)
         )
+        with self._sessao() as sessao:
+            return sessao.scalars(consulta).all()
 
     def contar_instituicoes_do_curso(self, curso_id):
-        linha = self._executar(
-            "SELECT COUNT(*) AS total FROM instituicao_curso ic "
-            "JOIN instituicoes i ON i.id = ic.instituicao_id "
-            "WHERE ic.curso_id = %s AND i.ativo = 1",
-            (curso_id,),
-            fetch="one",
+        consulta = (
+            select(func.count())
+            .select_from(InstituicaoCurso)
+            .join(
+                InstituicaoEnsino,
+                InstituicaoEnsino.id == InstituicaoCurso.instituicao_id,
+            )
+            .where(InstituicaoCurso.curso_id == curso_id, InstituicaoEnsino.ativo == 1)
         )
-        return linha["total"]
+        with self._sessao() as sessao:
+            return sessao.scalar(consulta)

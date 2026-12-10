@@ -1,7 +1,20 @@
+from sqlalchemy import inspect
+
+
+def _colunas(linha):
+    """Dict com as colunas de um objeto ORM (relações ficam de fora) ou de um dict."""
+    if isinstance(linha, dict):
+        return dict(linha)
+    return {
+        atributo.key: getattr(linha, atributo.key)
+        for atributo in inspect(linha).mapper.column_attrs
+    }
+
+
 def toDict(linha, booleanos=("ativo",), renomear=None):
     if linha is None:
         return None
-    registro = dict(linha)
+    registro = _colunas(linha)
     if renomear:
         for origem, destino in renomear.items():
             if origem in registro:

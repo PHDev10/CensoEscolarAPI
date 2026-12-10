@@ -1,27 +1,23 @@
+from sqlalchemy import func, select
+
+from models import Usuario
 from repositories.base_repository import BaseRepository
 
 
 class UsuarioRepository(BaseRepository):
-    tabela = "usuarios"
+    modelo = Usuario
     pk = "id"
     ordem_padrao = "id"
     renomear = {"ativo": "ativo_usuario"}
 
-    proximo_id_sql = "SELECT COALESCE(MAX(id), 0) + 1 AS proximo FROM usuarios"
-
     def proximo_id(self):
-        linha = self._executar(self.proximo_id_sql, fetch="one")
-        return linha["proximo"]
+        with self._sessao() as sessao:
+            return sessao.scalar(select(func.coalesce(func.max(Usuario.id), 0) + 1))
 
     def id_ja_utilizado(self, id_valor):
-        return (
-            self._executar(
-                f"SELECT 1 FROM {self.tabela} WHERE {self.pk} = %s",
-                (id_valor,),
-                fetch="one",
-            )
-            is not None
-        )
+        consulta = select(Usuario.id).where(Usuario.id == id_valor)
+        with self._sessao() as sessao:
+            return sessao.scalar(consulta) is not None
 
     def existe_email(self, email):
         return self.existe_ativo("email", email)

@@ -1,5 +1,5 @@
-import psycopg2
 from flask import jsonify
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
 from helpers.logger import logger
 from services.excecoes import (
@@ -35,12 +35,17 @@ def registrar_handlers(app):
     def metodo_nao_permitido(_erro):
         return jsonify({"erro": "Método não permitido para esta rota"}), 405
 
-    @app.errorhandler(psycopg2.OperationalError)
+    @app.errorhandler(OperationalError)
     def banco_indisponivel(_erro):
         logger.exception("Banco de dados indisponível")
         return jsonify({"erro": "Banco de dados indisponível"}), 503
 
-    @app.errorhandler(psycopg2.Error)
+    @app.errorhandler(IntegrityError)
+    def violacao_de_integridade(_erro):
+        logger.exception("Violação de integridade dos dados")
+        return jsonify({"erro": "Violação de integridade dos dados"}), 409
+
+    @app.errorhandler(SQLAlchemyError)
     def erro_banco(_erro):
         logger.exception("Erro de banco de dados não tratado")
         return jsonify({"erro": "Erro interno: falha no banco de dados"}), 500

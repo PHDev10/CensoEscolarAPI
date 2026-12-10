@@ -1,48 +1,50 @@
-import psycopg2
+from contextlib import contextmanager
 
-from helpers.database import colunas_da_tabela, obter_conexao
+from sqlalchemy import func, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from helpers.database import db
 from helpers.logger import logger
 
 CAMPOS_IGNORADOS_ESCRITA = ("ativo",)
 
 
 class BaseRepository:
-    """Operações CRUD + exclusão lógica e física genéricas para uma tabela."""
+    """Operações CRUD + exclusão lógica e física genéricas para um modelo."""
 
-    tabela = ""
+    modelo = None
     pk = ""
     ordem_padrao = ""
     renomear = {}
 
-    def _executar(self, sql, parametros=(), fetch="all"):
-        """Executa uma query parametrizada"""
-        conexao = obter_conexao()
+    @property
+    def tabela(self):
+        return self.modelo.__tablename__
+
+    @contextmanager
+    def _sessao(self):
+        """Entrega a sessão; em erro de banco, desfaz a transação e relança."""
         try:
-            with conexao.cursor() as cursor:
-                cursor.execute(sql, parametros)
-                if fetch == "all":
-                    resultado = cursor.fetchall()
-                elif fetch == "one":
-                    resultado = cursor.fetchone()
-                else:
-                    resultado = None
-            conexao.commit()
-            return resultado
-        except psycopg2.Error:
-            logger.error("Falha na query da tabela '%s': %s", self.tabela, sql)
+            yield db.session
+        except SQLAlchemyError:
+            db.session.rollback()
+            logger.error("Falha em uma operação na tabela '%s'", self.tabela)
             raise
-        finally:
-            conexao.close()
+
+    def _coluna(self, nome):
+        return getattr(self.modelo, nome)
 
     def _colunas(self):
-        conexao = obter_conexao()
-        try:
-            with conexao.cursor() as cursor:
-                return colunas_da_tabela(cursor, self.tabela)
-        finally:
-            conexao.close()
+        return {atributo.key for atributo in self.modelo.__mapper__.column_attrs}
 
-    def _mapear_campos(self, corpo, colunas, ignorar_pk=True):
+    def _copiar(self, registro):
+        """Cópia fora da sessão, que sobrevive ao UPDATE/DELETE do original."""
+        return self.modelo(
+            **{coluna: getattr(registro, coluna) for coluna in self._colunas()}
+        )
+
+    def _mapear_campos(self, corpo, ignorar_pk=True):
+        colunas = self._colunas()
         campos = {}
         for chave, valor in corpo.items():
             coluna = self.renomear.get(chave, chave)
@@ -52,91 +54,97 @@ class BaseRepository:
                 campos[coluna] = valor
         return campos
 
+    def _buscar_por_pk(self, sessao, id_valor):
+        """Todos os registros (ativos ou não) com a chave, os ativos primeiro."""
+        consulta = (
+            select(self.modelo)
+            .where(self._coluna(self.pk) == id_valor)
+            .order_by(self.modelo.ativo.desc(), self.modelo.id)
+        )
+        return sessao.scalars(consulta).all()
+
     def listar(self, page, limit):
-        sql = f"SELECT * FROM {self.tabela} WHERE ativo = 1"
-        if self.ordem_padrao:
-            sql += f" ORDER BY {self.ordem_padrao}"
-        sql += " LIMIT %s OFFSET %s"
-        return self._executar(sql, (limit, (page - 1) * limit))
+        consulta = (
+            select(self.modelo)
+            .where(self.modelo.ativo == 1)
+            .order_by(self._coluna(self.ordem_padrao), self.modelo.id)
+            .limit(limit)
+            .offset((page - 1) * limit)
+        )
+        with self._sessao() as sessao:
+            return sessao.scalars(consulta).all()
 
     def contar_ativos(self):
-        linha = self._executar(
-            f"SELECT COUNT(*) AS total FROM {self.tabela} WHERE ativo = 1", fetch="one"
+        consulta = (
+            select(func.count()).select_from(self.modelo).where(self.modelo.ativo == 1)
         )
-        return linha["total"] if linha else 0
+        with self._sessao() as sessao:
+            return sessao.scalar(consulta)
 
     def obter(self, id_valor):
-        return self._executar(
-            f"SELECT * FROM {self.tabela} WHERE {self.pk} = %s AND ativo = 1",
-            (id_valor,),
-            fetch="one",
+        consulta = (
+            select(self.modelo)
+            .where(self._coluna(self.pk) == id_valor, self.modelo.ativo == 1)
+            .order_by(self.modelo.id)
+            .limit(1)
         )
+        with self._sessao() as sessao:
+            return sessao.scalar(consulta)
 
     def existe_ativo(self, campo, valor):
-        return (
-            self._executar(
-                f"SELECT 1 FROM {self.tabela} WHERE {campo} = %s AND ativo = 1",
-                (valor,),
-                fetch="one",
-            )
-            is not None
+        consulta = (
+            select(self.modelo.id)
+            .where(self._coluna(campo) == valor, self.modelo.ativo == 1)
+            .limit(1)
         )
+        with self._sessao() as sessao:
+            return sessao.scalar(consulta) is not None
 
     def inserir(self, dados):
-        colunas = self._colunas()
-        campos = self._mapear_campos(dados, colunas, ignorar_pk=False)
-        if not campos:
-            logger.error("Nenhum campo válido para inserir em '%s'", self.tabela)
-            raise psycopg2.ProgrammingError("Nenhum campo válido para inserção")
-        nomes = list(campos)
-        sql = (
-            f"INSERT INTO {self.tabela} ({', '.join(nomes)}) "
-            f"VALUES ({', '.join(['%s'] * len(nomes))})"
-        )
-        if campos.get(self.pk) is not None:
-            self._executar(
-                f"DELETE FROM {self.tabela} WHERE {self.pk} = %s AND ativo = 0",
-                (campos[self.pk],),
-                fetch=None,
-            )
-        self._executar(sql, tuple(campos.values()), fetch=None)
-        logger.info(
-            "Registro inserido em '%s' (chave: %s)", self.tabela, campos.get(self.pk)
-        )
-        return self.obter(campos[self.pk])
+        campos = self._mapear_campos(dados, ignorar_pk=False)
+        chave = campos.get(self.pk)
+        with self._sessao() as sessao:
+            if chave is not None:
+                # um registro inativo com a mesma chave é substituído
+                for antigo in self._buscar_por_pk(sessao, chave):
+                    if not antigo.ativo:
+                        sessao.delete(antigo)
+                sessao.flush()
+            novo = self.modelo(**campos)
+            sessao.add(novo)
+            sessao.commit()
+            chave = getattr(novo, self.pk)
+        logger.info("Registro inserido em '%s' (chave: %s)", self.tabela, chave)
+        return self.obter(chave)
 
     def atualizar(self, id_valor, dados):
-        if self.obter(id_valor) is None:
+        registro = self.obter(id_valor)
+        if registro is None:
             return None
-        campos = self._mapear_campos(dados, self._colunas())
+        campos = self._mapear_campos(dados)
         if campos:
-            atribuicoes = ", ".join(f"{coluna} = %s" for coluna in campos)
-            sql = f"UPDATE {self.tabela} SET {atribuicoes} WHERE {self.pk} = %s"
-            self._executar(sql, tuple(campos.values()) + (id_valor,), fetch=None)
+            with self._sessao() as sessao:
+                for coluna, valor in campos.items():
+                    setattr(registro, coluna, valor)
+                sessao.commit()
             logger.info("Registro %s atualizado em '%s'", id_valor, self.tabela)
         return self.obter(id_valor)
 
     def remover(self, id_valor, tipo="logico"):
-        existente = self._executar(
-            f"SELECT * FROM {self.tabela} WHERE {self.pk} = %s", (id_valor,), fetch="one"
-        )
-        if existente is None:
-            return None
-
-        if tipo == "logico":
-            if not existente["ativo"]:
+        """Retorna o registro como estava antes da exclusão, ou None se não houver."""
+        with self._sessao() as sessao:
+            registros = self._buscar_por_pk(sessao, id_valor)
+            if not registros or (tipo == "logico" and not registros[0].ativo):
                 return None
-            self._executar(
-                f"UPDATE {self.tabela} SET ativo = 0 WHERE {self.pk} = %s",
-                (id_valor,),
-                fetch=None,
-            )
-            logger.info("Exclusão LÓGICA em '%s' (chave: %s)", self.tabela, id_valor)
-        else:
-            self._executar(
-                f"DELETE FROM {self.tabela} WHERE {self.pk} = %s",
-                (id_valor,),
-                fetch=None,
-            )
-            logger.info("Exclusão FÍSICA em '%s' (chave: %s)", self.tabela, id_valor)
-        return existente
+            anterior = self._copiar(registros[0])
+
+            for registro in registros:
+                if tipo == "logico":
+                    registro.ativo = 0
+                else:
+                    sessao.delete(registro)
+            sessao.commit()
+
+        descricao = "LÓGICA" if tipo == "logico" else "FÍSICA"
+        logger.info("Exclusão %s em '%s' (chave: %s)", descricao, self.tabela, id_valor)
+        return anterior

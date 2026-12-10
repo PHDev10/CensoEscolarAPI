@@ -30,20 +30,11 @@ def _booleano(chave, padrao):
     return valor.strip().lower() in ("1", "true", "yes", "on")
 
 
-def _caminho(chave, padrao):
-    caminho = Path(_texto(chave, padrao))
-    return str(caminho if caminho.is_absolute() else RAIZ_PROJETO / caminho)
-
-
 DB_HOST = _texto("DB_HOST", "localhost")
 DB_PORT = _inteiro("DB_PORT", 5435)
 DB_NAME = _texto("DB_NAME", "censoescolar")
 DB_USER = _texto("DB_USER", "postgres")
 DB_PASSWORD = _texto("DB_PASSWORD", "")
-CAMINHO_JSON_INSTITUICOES = _caminho(
-    "CAMINHO_JSON_INSTITUICOES", "datasets/escolas_pb_matriculas_2025.json"
-)
-CAMINHO_JSON_USUARIOS = _caminho("CAMINHO_JSON_USUARIOS", "datasets/usuarios.json")
 
 FLASK_DEBUG = _booleano("FLASK_DEBUG", False)
 FLASK_PORT = _inteiro("FLASK_PORT", 5000)

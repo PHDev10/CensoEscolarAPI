@@ -14,11 +14,11 @@ class InstituicaoEnsinoCursosService(BaseService):
         """Retorna (cursos, total) de uma instituição ativa.
 
         A instituição é localizada por co_entidade; a ligação com os cursos usa
-        instituicoes.id, porque co_entidade não é único no banco.
+        InstituicaoEnsino.id, porque co_entidade não é único no banco.
         """
         instituicao = self.repositorio.obter(co_entidade)
         if instituicao is None:
             raise NaoEncontradoError(NAO_ENCONTRADA)
         page, limit = self._ler_paginacao(page, limit)
-        total = self.repositorio.contar_cursos(instituicao["id"])
-        return self.repositorio.listar_cursos(instituicao["id"], page, limit), total
+        total = self.repositorio.contar_cursos(instituicao.id)
+        return self.repositorio.listar_cursos(instituicao.id, page, limit), total

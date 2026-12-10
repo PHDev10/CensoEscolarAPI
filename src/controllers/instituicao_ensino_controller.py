@@ -2,12 +2,13 @@ from flask import request
 from flask_restful import Resource
 
 from controllers.respostas import resposta_json, resposta_lista
+from models import CAMPOS_INDICADORES
 from serializers import dump
 from services.instituicao_ensino_service import InstituicaoEnsinoService
 
 service = InstituicaoEnsinoService()
 
-SERIALIZACAO = {"booleanos": ("ativo",), "renomear": None}
+SERIALIZACAO = {"booleanos": ("ativo",) + CAMPOS_INDICADORES, "renomear": None}
 
 
 class InstituicoesResource(Resource):
