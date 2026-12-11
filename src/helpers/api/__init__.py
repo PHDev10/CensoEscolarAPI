@@ -13,6 +13,8 @@ from controllers.instituicao_ensino_cursos_controller import (
     InstituicaoEnsinoCursoController,
     InstituicaoEnsinoCursosController,
 )
+from controllers.indicador_controller import IndicadoresResource
+from controllers.municipio_controller import MunicipioResumoResource
 from controllers.usuario_controller import UsuarioResource, UsuariosResource
 
 # Prefixo único de todas as rotas (ex.: "/v1"). Vazio = rotas na raiz.
@@ -27,6 +29,16 @@ class ApiComErros(Api):
 api = ApiComErros(prefix=PREFIXO_API)
 
 api.add_resource(InstituicoesResource, "/instituicoesensino", "/instituicaoensino")
+api.add_resource(
+    IndicadoresResource,
+    "/instituicoesensino/indicadores",
+    "/instituicaoensino/indicadores",
+)
+api.add_resource(
+    MunicipioResumoResource,
+    "/municipios/<int:co_municipio>/resumo",
+    "/municipio/<int:co_municipio>/resumo",
+)
 api.add_resource(
     InstituicaoResource,
     "/instituicoesensino/<int:co_entidade>",
