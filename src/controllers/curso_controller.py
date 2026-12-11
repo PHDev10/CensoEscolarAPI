@@ -22,15 +22,32 @@ class CursosResource(Resource):
         registros, total = service.listar(*_paginacao())
         return resposta_lista(registros, SERIALIZACAO, total=total)
 
+    def post(self):
+        criado = service.criar(request.get_json(silent=True))
+        return resposta_json(dump(criado, **SERIALIZACAO), 201)
+
 
 class CursoResource(Resource):
     def get(self, id_curso):
         return resposta_json(dump(service.obter(id_curso), **SERIALIZACAO))
 
+    def put(self, id_curso):
+        atualizado = service.atualizar(id_curso, request.get_json(silent=True))
+        return resposta_json(dump(atualizado, **SERIALIZACAO))
+
+    def delete(self, id_curso):
+        tipo = request.args.get("tipo", "logico")
+        removido, mensagem = service.remover(id_curso, tipo)
+        return resposta_json(
+            {
+                "mensagem": mensagem,
+                "tipo": tipo,
+                "curso": dump(removido, **SERIALIZACAO),
+            }
+        )
+
 
 class CursoInstituicoesResource(Resource):
     def get(self, id_curso):
-        registros, total = service.listar_instituicoes_do_curso(
-            id_curso, *_paginacao()
-        )
+        registros, total = service.listar_instituicoes_do_curso(id_curso, *_paginacao())
         return resposta_lista(registros, SERIALIZACAO_INSTITUICAO, total=total)

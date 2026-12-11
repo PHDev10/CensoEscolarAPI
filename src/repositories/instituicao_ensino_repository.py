@@ -10,9 +10,8 @@ class InstituicaoEnsinoRepository(BaseRepository):
     ordem_padrao = "co_entidade"
 
     def listar_cursos(self, instituicao_id, page, limit):
-        """Cursos ativos ligados a uma instituição (InstituicaoEnsino.id)."""
         consulta = (
-            select(CursoTecnico)
+            select(CursoTecnico, InstituicaoCurso)
             .join(InstituicaoCurso, InstituicaoCurso.curso_id == CursoTecnico.id)
             .where(
                 InstituicaoCurso.instituicao_id == instituicao_id,
@@ -23,7 +22,7 @@ class InstituicaoEnsinoRepository(BaseRepository):
             .offset((page - 1) * limit)
         )
         with self._sessao() as sessao:
-            return sessao.scalars(consulta).all()
+            return sessao.execute(consulta).all()
 
     def contar_cursos(self, instituicao_id):
         consulta = (

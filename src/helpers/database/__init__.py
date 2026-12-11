@@ -35,7 +35,6 @@ def configurar_banco(app):
 
 
 def testar_conexao():
-    """Executa um SELECT 1; levanta OperationalError se o banco estiver inacessível."""
     with db.engine.connect() as conexao:
         conexao.execute(select(literal(1)))
 

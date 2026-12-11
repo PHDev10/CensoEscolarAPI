@@ -9,8 +9,12 @@ class CursoRepository(BaseRepository):
     pk = "id"
     ordem_padrao = "id"
 
+    def obter_por_codigo(self, co_curso):
+        consulta = select(CursoTecnico).where(CursoTecnico.co_curso == co_curso)
+        with self._sessao() as sessao:
+            return sessao.scalar(consulta)
+
     def listar_instituicoes_do_curso(self, curso_id, page, limit):
-        """Instituições ativas que oferecem o curso (CursoTecnico.id)."""
         consulta = (
             select(InstituicaoEnsino)
             .join(

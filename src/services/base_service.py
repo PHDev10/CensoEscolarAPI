@@ -1,28 +1,35 @@
 from contextlib import contextmanager
 
-from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 
 from helpers.environment import LIMIT_MAXIMO_PAGINA
 from helpers.logger import logger
 from services.excecoes import (
+    ConflitoError,
     ErroInternoError,
     ServicoIndisponivelError,
     ValidacaoError,
 )
 
 TIPOS_DELETE_VALIDOS = ("logico", "fisico")
+MAIOR_INTEIRO = 2**31 - 1 
+
+
+def eh_inteiro(valor):
+    return isinstance(valor, int) and not isinstance(valor, bool)
+
+
+def eh_inteiro_nao_negativo(valor):
+    return eh_inteiro(valor) and 0 <= valor <= MAIOR_INTEIRO
 
 
 class BaseService:
-    """Regras comuns aos services: paginação, validação do corpo e do tipo de delete."""
-
     limit_padrao = 100
 
     def __init__(self, repositorio):
         self.repositorio = repositorio
 
     def listar(self, page=None, limit=None):
-        """Retorna (registros, total) sempre paginados (page=1, limit=100 por padrão)."""
         page, limit = self._ler_paginacao(page, limit)
         total = self.repositorio.contar_ativos()
         return self.repositorio.listar(page=page, limit=limit), total
@@ -59,12 +66,14 @@ class BaseService:
     @staticmethod
     @contextmanager
     def _erro_interno(mensagem):
-        """Converte falhas do banco em erros de serviço, registrando o log."""
         try:
             yield
         except OperationalError:
             logger.exception(mensagem)
             raise ServicoIndisponivelError("Banco de dados indisponível")
+        except IntegrityError:
+            logger.exception(mensagem)
+            raise ConflitoError("Violação de integridade dos dados")
         except SQLAlchemyError:
             logger.exception(mensagem)
             raise ErroInternoError(mensagem)

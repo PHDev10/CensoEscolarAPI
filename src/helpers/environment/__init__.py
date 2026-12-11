@@ -3,7 +3,6 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# src/helpers/environment/__init__.py -> raiz do projeto está 3 níveis acima
 RAIZ_PROJETO = Path(__file__).resolve().parents[3]
 
 load_dotenv(RAIZ_PROJETO / ".env")

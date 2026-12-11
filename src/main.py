@@ -17,8 +17,13 @@ from models import (
     Usuario,
 )
 
-# criadas e carregadas pelo CensoEscolarData; a API nunca as cria nem altera
-MODELOS_OBRIGATORIOS = (InstituicaoEnsino, CursoTecnico, InstituicaoCurso, Uf, Municipio)
+MODELOS_OBRIGATORIOS = (
+    InstituicaoEnsino,
+    CursoTecnico,
+    InstituicaoCurso,
+    Uf,
+    Municipio,
+)
 
 ESQUEMA_AUSENTE = (
     "Esquema ausente. Rode o CensoEscolarData (extractor.py, atualizar_esquema.py, "
@@ -27,12 +32,14 @@ ESQUEMA_AUSENTE = (
 
 
 def preparar_banco():
-    """Encerra com mensagem clara se o banco não servir; cria só a tb_usuario."""
+    """Encerra com mensagem clara se o banco não servir, cria só a tb_usuario"""
     try:
         testar_conexao()
         ausentes = tabelas_ausentes(m.__tablename__ for m in MODELOS_OBRIGATORIOS)
         if ausentes:
-            logger.error("%s. Tabelas que faltam: %s", ESQUEMA_AUSENTE, ", ".join(ausentes))
+            logger.error(
+                "%s. Tabelas que faltam: %s", ESQUEMA_AUSENTE, ", ".join(ausentes)
+            )
             sys.exit(1)
         Usuario.__table__.create(db.engine, checkfirst=True)
     except SQLAlchemyError as erro:

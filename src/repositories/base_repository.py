@@ -10,8 +10,6 @@ CAMPOS_IGNORADOS_ESCRITA = ("ativo",)
 
 
 class BaseRepository:
-    """Operações CRUD + exclusão lógica e física genéricas para um modelo."""
-
     modelo = None
     pk = ""
     ordem_padrao = ""
@@ -23,7 +21,6 @@ class BaseRepository:
 
     @contextmanager
     def _sessao(self):
-        """Entrega a sessão; em erro de banco, desfaz a transação e relança."""
         try:
             yield db.session
         except SQLAlchemyError:
@@ -38,7 +35,6 @@ class BaseRepository:
         return {atributo.key for atributo in self.modelo.__mapper__.column_attrs}
 
     def _copiar(self, registro):
-        """Cópia fora da sessão, que sobrevive ao UPDATE/DELETE do original."""
         return self.modelo(
             **{coluna: getattr(registro, coluna) for coluna in self._colunas()}
         )
@@ -55,7 +51,6 @@ class BaseRepository:
         return campos
 
     def _buscar_por_pk(self, sessao, id_valor):
-        """Todos os registros (ativos ou não) com a chave, os ativos primeiro."""
         consulta = (
             select(self.modelo)
             .where(self._coluna(self.pk) == id_valor)
@@ -131,7 +126,6 @@ class BaseRepository:
         return self.obter(id_valor)
 
     def remover(self, id_valor, tipo="logico"):
-        """Retorna o registro como estava antes da exclusão, ou None se não houver."""
         with self._sessao() as sessao:
             registros = self._buscar_por_pk(sessao, id_valor)
             if not registros or (tipo == "logico" and not registros[0].ativo):

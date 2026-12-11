@@ -5,7 +5,6 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from helpers.database import db
 
-# Indicadores de infraestrutura, gravados como 0/1
 CAMPOS_INDICADORES = (
     "is_internet",
     "is_biblioteca",
@@ -26,7 +25,7 @@ class InstituicaoEnsino(db.Model):
 
     id: Mapped[int] = mapped_column(Identity(), primary_key=True)
     no_entidade: Mapped[str] = mapped_column(Text)
-    co_entidade: Mapped[int]  # não é único
+    co_entidade: Mapped[int]
     no_uf: Mapped[Optional[str]] = mapped_column(Text)
     sg_uf: Mapped[Optional[str]] = mapped_column(Text)
     co_uf: Mapped[Optional[int]] = mapped_column(ForeignKey("tb_uf.co_uf"))
@@ -52,7 +51,7 @@ class InstituicaoEnsino(db.Model):
     is_esgoto: Mapped[int] = _indicador()
 
     municipio: Mapped[Optional["Municipio"]] = relationship("Municipio")
-    # passive_deletes: o ON DELETE CASCADE do banco remove os vínculos
+
     cursos: Mapped[List["InstituicaoCurso"]] = relationship(
         "InstituicaoCurso",
         back_populates="instituicao",

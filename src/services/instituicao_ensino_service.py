@@ -1,14 +1,10 @@
 from helpers.logger import logger
 from models import CAMPOS_INDICADORES
 from repositories.instituicao_ensino_repository import InstituicaoEnsinoRepository
-from services.base_service import BaseService
+from services.base_service import BaseService, eh_inteiro
 from services.excecoes import ConflitoError, NaoEncontradoError, ValidacaoError
 
 NAO_ENCONTRADA = "Instituição de ensino não encontrada"
-
-
-def _eh_inteiro(valor):
-    return isinstance(valor, int) and not isinstance(valor, bool)
 
 
 class InstituicaoEnsinoService(BaseService):
@@ -32,7 +28,7 @@ class InstituicaoEnsinoService(BaseService):
         self._validar_corpo(corpo)
 
         co_entidade = corpo.get("co_entidade")
-        if not _eh_inteiro(co_entidade):
+        if not eh_inteiro(co_entidade):
             raise ValidacaoError(
                 "O campo 'co_entidade' é obrigatório e deve ser um número inteiro"
             )
@@ -85,7 +81,6 @@ class InstituicaoEnsinoService(BaseService):
 
     @staticmethod
     def _normalizar_indicadores(corpo):
-        """Cópia do corpo com os campos is_* enviados convertidos para 0/1."""
         dados = dict(corpo)
         for campo in CAMPOS_INDICADORES:
             if campo not in dados:
@@ -97,14 +92,15 @@ class InstituicaoEnsinoService(BaseService):
         return dados
 
     def _aplicar_municipio(self, dados, co_municipio):
-        """Valida o município e a UF e completa co_uf, no_uf e no_municipio."""
-        if not _eh_inteiro(co_municipio):
+        if not eh_inteiro(co_municipio):
             raise ValidacaoError(
                 "O campo 'co_municipio' é obrigatório e deve ser um número inteiro"
             )
         municipio = self.repositorio.obter_municipio(co_municipio)
         if municipio is None:
-            raise ValidacaoError(f"Não existe município com co_municipio {co_municipio}")
+            raise ValidacaoError(
+                f"Não existe município com co_municipio {co_municipio}"
+            )
 
         if dados.get("co_uf") is not None:
             self._validar_uf(dados["co_uf"], co_municipio)
@@ -115,8 +111,7 @@ class InstituicaoEnsinoService(BaseService):
             dados["no_uf"] = self.repositorio.obter_uf(municipio.co_uf).no_uf
 
     def _validar_uf(self, co_uf, co_municipio):
-        """A UF deve existir e ser a do município (quando houver município)."""
-        if not _eh_inteiro(co_uf) or self.repositorio.obter_uf(co_uf) is None:
+        if not eh_inteiro(co_uf) or self.repositorio.obter_uf(co_uf) is None:
             raise ValidacaoError(f"Não existe UF com co_uf {co_uf}")
         if co_municipio is None:
             return

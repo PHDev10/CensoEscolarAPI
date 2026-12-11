@@ -7,7 +7,7 @@ from helpers.database import db
 
 
 class InstituicaoCurso(db.Model):
-    """Associação N:N entre instituição e curso, com os números do censo."""
+    """Associação N:N entre instituição e curso, com os números do censo"""
 
     __tablename__ = "tb_instituicao_curso"
 
